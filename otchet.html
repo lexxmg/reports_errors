@@ -236,8 +236,8 @@
     <label>Номер участка</label>
     <input type="text" id="sector" placeholder="Например: 29" oninput="updatePreview()">
 
-    <div id="standard-fields">
-      <!-- Список деталей -->
+    <!-- Вкладка: С ночи (снял) -->
+    <div id="night-fields">
       <div class="row-headers">
         <span>Деталь</span>
         <span>План</span>
@@ -245,27 +245,37 @@
         <span>Брак</span>
         <span></span>
       </div>
-      <div id="parts-container"></div>
-      <button class="btn-add" onclick="addPartRow()">+ Добавить деталь</button>
-
-      <!-- Блок только для отчета "За весь день" -->
-      <div id="day-fields" class="hidden">
-        <div class="grid-2">
-          <div>
-            <label>Принял принтеров</label>
-            <input type="number" id="printers-in" placeholder="104" oninput="updatePreview()">
-          </div>
-          <div>
-            <label>Сдал принтеров</label>
-            <input type="number" id="printers-out" placeholder="104" oninput="updatePreview()">
-          </div>
-        </div>
-        <label>Комментарий</label>
-        <input type="text" id="comment" placeholder="-" oninput="updatePreview()">
-      </div>
+      <div id="parts-night-container"></div>
+      <button class="btn-add" onclick="addPartRow('night')">+ Добавить деталь</button>
     </div>
 
-    <!-- Блок только для отчета "Тайминг" -->
+    <!-- Вкладка: За весь день -->
+    <div id="day-fields" class="hidden">
+      <div class="row-headers">
+        <span>Деталь</span>
+        <span>План</span>
+        <span>Факт</span>
+        <span>Брак</span>
+        <span></span>
+      </div>
+      <div id="parts-day-container"></div>
+      <button class="btn-add" onclick="addPartRow('day')">+ Добавить деталь</button>
+
+      <div class="grid-2">
+        <div>
+          <label>Принял принтеров</label>
+          <input type="number" id="printers-in" placeholder="104" oninput="updatePreview()">
+        </div>
+        <div>
+          <label>Сдал принтеров</label>
+          <input type="number" id="printers-out" placeholder="104" oninput="updatePreview()">
+        </div>
+      </div>
+      <label>Комментарий</label>
+      <input type="text" id="comment" placeholder="-" oninput="updatePreview()">
+    </div>
+
+    <!-- Вкладка: Тайминг -->
     <div id="timing-fields" class="hidden">
       <div class="t-section-title">1. Что снял</div>
       <div class="row-headers" style="grid-template-columns: 1.5fr 1fr 34px;">
@@ -290,11 +300,11 @@
     <!-- Предпросмотр и кнопки -->
     <div class="preview" id="preview"></div>
     <button class="btn-copy" id="copy-btn" onclick="copyReport()">Скопировать отчет</button>
-    <button class="btn-clear" onclick="clearAllData()">Очистить все поля</button>
+    <button class="btn-clear" onclick="clearCurrentTab()">Очистить текущую вкладку</button>
   </div>
 
   <script>
-    const STORAGE_KEY = 'report_generator_state_v1';
+    const STORAGE_KEY = 'report_generator_state_v2';
     let currentType = 'night';
     let isRestoring = false;
 
@@ -304,14 +314,15 @@
       document.getElementById('tab-day').classList.toggle('active', type === 'day');
       document.getElementById('tab-timing').classList.toggle('active', type === 'timing');
 
-      document.getElementById('standard-fields').classList.toggle('hidden', type === 'timing');
+      document.getElementById('night-fields').classList.toggle('hidden', type !== 'night');
       document.getElementById('day-fields').classList.toggle('hidden', type !== 'day');
       document.getElementById('timing-fields').classList.toggle('hidden', type !== 'timing');
       updatePreview();
     }
 
-    function addPartRow(name = '', plan = '', fact = '', defect = '') {
-      const container = document.getElementById('parts-container');
+    function addPartRow(tabType, name = '', plan = '', fact = '', defect = '') {
+      const containerId = tabType === 'day' ? 'parts-day-container' : 'parts-night-container';
+      const container = document.getElementById(containerId);
       const row = document.createElement('div');
       row.className = 'part-row';
       row.innerHTML = `
@@ -331,7 +342,8 @@
     }
 
     function removeRow(btn) {
-      const rows = document.querySelectorAll('.part-row');
+      const container = btn.parentElement.parentElement;
+      const rows = container.querySelectorAll('.part-row');
       if (rows.length > 1) {
         btn.parentElement.remove();
         updatePreview();
@@ -373,7 +385,7 @@
       if (!isRestoring) updatePreview();
     }
 
-        function removeTimingRow(btn, selector) {
+    function removeTimingRow(btn, selector) {
       const rows = document.querySelectorAll(selector);
       if (rows.length > 1) {
         btn.parentElement.remove();
@@ -405,6 +417,15 @@
       return `${hh}:${mm}`;
     }
 
+    function getPartsData(containerId) {
+      return Array.from(document.querySelectorAll(`#${containerId} .part-row`)).map(row => ({
+        name: row.querySelector('.part-name').value,
+        plan: row.querySelector('.part-plan').value,
+        fact: row.querySelector('.part-fact').value,
+        defect: row.querySelector('.part-defect').value
+      }));
+    }
+
     function saveState() {
       if (isRestoring) return;
 
@@ -414,12 +435,8 @@
         printersIn: document.getElementById('printers-in').value,
         printersOut: document.getElementById('printers-out').value,
         comment: document.getElementById('comment').value,
-        parts: Array.from(document.querySelectorAll('.part-row')).map(row => ({
-          name: row.querySelector('.part-name').value,
-          plan: row.querySelector('.part-plan').value,
-          fact: row.querySelector('.part-fact').value,
-          defect: row.querySelector('.part-defect').value
-        })),
+        nightParts: getPartsData('parts-night-container'),
+        dayParts: getPartsData('parts-day-container'),
         removed: Array.from(document.querySelectorAll('.t-removed-row')).map(row => ({
           name: row.querySelector('.t-rem-name').value,
           qty: row.querySelector('.t-rem-qty').value
@@ -440,7 +457,8 @@
 
       if (!raw) {
         document.getElementById('sector').value = localStorage.getItem('saved_sector') || '29';
-        addPartRow();
+        addPartRow('night');
+        addPartRow('day');
         addRemovedRow();
         addLaunchedRow();
         isRestoring = false;
@@ -456,11 +474,18 @@
         document.getElementById('printers-out').value = state.printersOut ?? '';
         document.getElementById('comment').value = state.comment ?? '';
 
-        document.getElementById('parts-container').innerHTML = '';
-        if (Array.isArray(state.parts) && state.parts.length > 0) {
-          state.parts.forEach(p => addPartRow(p.name, p.plan, p.fact, p.defect));
+        document.getElementById('parts-night-container').innerHTML = '';
+        if (Array.isArray(state.nightParts) && state.nightParts.length > 0) {
+          state.nightParts.forEach(p => addPartRow('night', p.name, p.plan, p.fact, p.defect));
         } else {
-          addPartRow();
+          addPartRow('night');
+        }
+
+        document.getElementById('parts-day-container').innerHTML = '';
+        if (Array.isArray(state.dayParts) && state.dayParts.length > 0) {
+          state.dayParts.forEach(p => addPartRow('day', p.name, p.plan, p.fact, p.defect));
+        } else {
+          addPartRow('day');
         }
 
         document.getElementById('t-removed-container').innerHTML = '';
@@ -481,42 +506,40 @@
         switchTab(state.currentType || 'night');
       } catch (e) {
         isRestoring = false;
-        addPartRow();
+        addPartRow('night');
+        addPartRow('day');
         addRemovedRow();
         addLaunchedRow();
         switchTab('night');
       }
     }
 
-    function clearAllData() {
-      if (!confirm('Очистить все заполненные поля и лишние строки?')) return;
-
-      const savedSector = document.getElementById('sector').value;
-      localStorage.removeItem(STORAGE_KEY);
+    function clearCurrentTab() {
+      if (!confirm('Очистить поля в текущей вкладке?')) return;
 
       isRestoring = true;
-      document.getElementById('sector').value = savedSector;
-      document.getElementById('printers-in').value = '';
-      document.getElementById('printers-out').value = '';
-      document.getElementById('comment').value = '';
-
-      document.getElementById('parts-container').innerHTML = '';
-      document.getElementById('t-removed-container').innerHTML = '';
-      document.getElementById('t-launched-container').innerHTML = '';
-
-      addPartRow();
-      addRemovedRow();
-      addLaunchedRow();
+      if (currentType === 'night') {
+        document.getElementById('parts-night-container').innerHTML = '';
+        addPartRow('night');
+      } else if (currentType === 'day') {
+        document.getElementById('parts-day-container').innerHTML = '';
+        addPartRow('day');
+        document.getElementById('printers-in').value = '';
+        document.getElementById('printers-out').value = '';
+        document.getElementById('comment').value = '';
+      } else if (currentType === 'timing') {
+        document.getElementById('t-removed-container').innerHTML = '';
+        document.getElementById('t-launched-container').innerHTML = '';
+        addRemovedRow();
+        addLaunchedRow();
+      }
       isRestoring = false;
 
       updatePreview();
     }
 
-    function updatePreview() {
-      saveState();
-
-      const sector = document.getElementById('sector').value.trim() || '__';
-      const rows = document.querySelectorAll('.part-row');
+    function buildPartLines(containerId) {
+      const rows = document.querySelectorAll(`#${containerId} .part-row`);
       let lines = [];
       let totalPlan = 0;
       let totalFact = 0;
@@ -534,8 +557,17 @@
         }
       });
 
+      return { lines, totalPlan, totalFact };
+    }
+
+    function updatePreview() {
+      saveState();
+
+      const sector = document.getElementById('sector').value.trim() || '__';
       let text = '';
+
       if (currentType === 'night') {
+        const { lines } = buildPartLines('parts-night-container');
         text = `#отчет\n${sector} участок, с ночи (снял)\n\nДеталь-план/факт/брак\n` + lines.join('\n');
       } else if (currentType === 'timing') {
         let remLines = [];
@@ -564,6 +596,7 @@
           `Снял:\n${remLines.length ? remLines.join('\n') : '-'}\n\n` +
           `Запущено:\n${launchLines.length ? launchLines.join('\n') : '-'}`;
       } else {
+        const { lines, totalPlan, totalFact } = buildPartLines('parts-day-container');
         const percent = totalPlan > 0 ? ((totalFact / totalPlan) * 100).toFixed(2).replace('.', ',') : "0,00";
         const pIn = document.getElementById('printers-in').value.trim() || '0';
         const pOut = document.getElementById('printers-out').value.trim() || '0';
